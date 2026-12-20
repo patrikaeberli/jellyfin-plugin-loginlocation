@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <title>Login nach Standort</title>
+</head>
+<body>
+<div id="LoginLocationConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
+    <style>
+        #LoginLocationConfigPage .llWho { padding: .8em 1em; border-radius: .3em; background: rgba(0,164,220,.15); margin: 1em 0 1.5em; }
+        #LoginLocationConfigPage .llSite { border: 1px solid rgba(128,128,128,.35); border-radius: .4em; padding: 1em 1.2em; margin-bottom: 1em; }
+        #LoginLocationConfigPage .llHead { display: flex; gap: 1em; align-items: flex-end; }
+        #LoginLocationConfigPage .llHead .inputContainer { flex: 1; margin: 0; }
+        #LoginLocationConfigPage .llUsers { display: flex; flex-wrap: wrap; gap: .5em; margin: .5em 0 0; }
+        #LoginLocationConfigPage .llUser { display: inline-flex; align-items: center; gap: .4em; padding: .35em .8em; border-radius: 1em; border: 1px solid rgba(128,128,128,.4); cursor: pointer; user-select: none; }
+        #LoginLocationConfigPage .llUser.on { background: rgba(82,181,75,.25); border-color: rgba(82,181,75,.8); }
+        #LoginLocationConfigPage .llUser input { margin: 0; }
+        #LoginLocationConfigPage .llRadio { display: flex; align-items: center; gap: .6em; margin: .5em 0; cursor: pointer; }
+    </style>
+    <div data-role="content">
+        <div class="content-primary">
+            <h2 class="sectionTitle">Login nach Standort</h2>
+            <p class="fieldDescription">
+                Die Login-Seite zeigt nur die User des Standorts, von dem aus zugegriffen wird (gilt auch für die TV- und Handy-Apps).
+                Das ist kein Zugriffsschutz: „Manuelle Anmeldung“ mit Name und Passwort funktioniert weiterhin von überall.
+                Solange kein Standort eingetragen ist, ändert das Plugin nichts.
+            </p>
+
+            <div class="llWho" id="llWho">Prüfe deine Adresse…</div>
+
+            <form id="llForm">
+                <div id="llSites"></div>
+                <button is="emby-button" type="button" id="llAdd" class="raised emby-button">
+                    <span>+ Standort hinzufügen</span>
+                </button>
+
+                <h3 style="margin-top:2em">Unbekannter Standort</h3>
+                <div class="fieldDescription">Zugriff von einer Adresse, die zu keinem Standort passt.</div>
+                <label class="llRadio"><input type="radio" name="llUnknown" value="all"> Alle User zeigen</label>
+                <label class="llRadio"><input type="radio" name="llUnknown" value="none"> Keine User zeigen (nur „Manuelle Anmeldung“)</label>
+
+                <div style="margin-top:2em">
+                    <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                        <span>Speichern</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'fa2ef0ba-459d-455c-8abf-32a55e2e06d2';
+            var page = document.querySelector('#LoginLocationConfigPage');
+            var users = [];
+            var config = null;
+
+            function norm(id) { return String(id || '').replace(/-/g, '').toLowerCase(); }
+
+            function loading(on) {
+                if (window.Dashboard) { on ? Dashboard.showLoadingMsg() : Dashboard.hideLoadingMsg(); }
+            }
+
+            function loadWho() {
+                var el = page.querySelector('#llWho');
+                ApiClient.fetch({ url: ApiClient.getUrl('LoginLocation/WhoAmI'), type: 'GET', dataType: 'json' })
+                    .then(function (r) {
+                        var ip = r.Ip || r.ip || '?';
+                        var sites = r.Sites || r.sites || [];
+                        el.textContent = 'Deine Adresse aus Sicht des Servers: ' + ip + ' → ' +
+                            (sites.length ? 'Standort ' + sites.join(', ') : 'kein Standort');
+                    })
+                    .catch(function () { el.textContent = 'Adresse konnte nicht ermittelt werden.'; });
+            }
+
+            function userChip(user, checked) {
+                var label = document.createElement('label');
+                label.className = 'llUser' + (checked ? ' on' : '');
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.value = user.Id;
+                cb.checked = checked;
+                cb.addEventListener('change', function () { label.classList.toggle('on', cb.checked); });
+                var span = document.createElement('span');
+                span.textContent = user.Name;
+                label.appendChild(cb);
+                label.appendChild(span);
+                return label;
+            }
+
+            function addSite(site) {
+                site = site || { Name: '', Networks: '', UserIds: [] };
+                var chosen = (site.UserIds || []).map(norm);
+                var box = document.createElement('div');
+                box.className = 'llSite';
+                box.innerHTML =
+                    '<div class="llHead">' +
+                    '  <div class="inputContainer"><label class="inputLabel">Name</label><input class="emby-input llName" type="text"></div>' +
+                    '  <button type="button" is="emby-button" class="emby-button llDel" title="Standort löschen">Löschen</button>' +
+                    '</div>' +
+                    '<div class="inputContainer" style="margin-top:1em">' +
+                    '  <label class="inputLabel">Adressen (IP oder Netz, mit Komma getrennt)</label>' +
+                    '  <input class="emby-input llNets" type="text" placeholder="100.64.0.3, 192.168.1.0/24">' +
+                    '</div>' +
+                    '<div class="inputLabel">User auf der Login-Seite</div>' +
+                    '<div class="llUsers"></div>';
+                box.querySelector('.llName').value = site.Name || '';
+                box.querySelector('.llNets').value = site.Networks || '';
+                var list = box.querySelector('.llUsers');
+                users.forEach(function (u) { list.appendChild(userChip(u, chosen.indexOf(norm(u.Id)) >= 0)); });
+                box.querySelector('.llDel').addEventListener('click', function () { box.remove(); });
+                page.querySelector('#llSites').appendChild(box);
+            }
+
+            function collect() {
+                return Array.prototype.map.call(page.querySelectorAll('.llSite'), function (box) {
+                    return {
+                        Name: box.querySelector('.llName').value.trim(),
+                        Networks: box.querySelector('.llNets').value.trim(),
+                        UserIds: Array.prototype.map.call(box.querySelectorAll('.llUsers input:checked'), function (cb) { return cb.value; })
+                    };
+                }).filter(function (s) { return s.Name || s.Networks || s.UserIds.length; });
+            }
+
+            page.addEventListener('pageshow', function () {
+                loading(true);
+                loadWho();
+                Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getUsers()]).then(function (res) {
+                    config = res[0];
+                    users = (res[1] || []).slice().sort(function (a, b) { return a.Name.localeCompare(b.Name); });
+                    page.querySelector('#llSites').innerHTML = '';
+                    (config.Sites || []).forEach(addSite);
+                    var unknown = config.UnknownShowAll === false ? 'none' : 'all';
+                    page.querySelector('input[name="llUnknown"][value="' + unknown + '"]').checked = true;
+                    loading(false);
+                }).catch(function () { loading(false); });
+            });
+
+            page.querySelector('#llAdd').addEventListener('click', function () { addSite(); });
+
+            page.querySelector('#llForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                loading(true);
+                ApiClient.getPluginConfiguration(pluginId).then(function (cfg) {
+                    cfg.Sites = collect();
+                    cfg.UnknownShowAll = page.querySelector('input[name="llUnknown"]:checked').value === 'all';
+                    return ApiClient.updatePluginConfiguration(pluginId, cfg);
+                }).then(function (result) {
+                    Dashboard.processPluginConfigurationUpdateResult(result);
+                    loadWho();
+                }).catch(function () { loading(false); });
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

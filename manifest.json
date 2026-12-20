@@ -1,0 +1,12 @@
+[
+  {
+    "guid": "fa2ef0ba-459d-455c-8abf-32a55e2e06d2",
+    "name": "Login nach Standort",
+    "description": "Zeigt auf der Login-Seite nur die User des Standorts, von dem aus zugegriffen wird. Standorte werden über IP-Adressen oder Netze (CIDR) erkannt, z.B. die Tailscale-Adresse des nginx-Proxys. Wirkt auch in den TV- und Handy-Apps, da diese dieselbe Userliste vom Server holen.",
+    "overview": "Login-Seite zeigt nur die User des eigenen Standorts",
+    "owner": "patrikaeberli",
+    "category": "General",
+    "imageUrl": "https://raw.githubusercontent.com/patrikaeberli/jellyfin-plugin-loginlocation/main/images/logo.png",
+    "versions": []
+  }
+]
